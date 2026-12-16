@@ -15,24 +15,25 @@ permissions:
   contents: read
 
 jobs:
-  # Determine the next version of the codebase.
-  get-next-version:
-    uses: semantic-release-action/next-release-version/.github/workflows/next-release-version.yml@3afa0258b980a53b23f8e18a388981dff12d8888 # v4
-    permissions:
-      contents: write
-
-  # Calculate the version to set the package to.
   calculate-version:
-    needs: get-next-version
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.set-version.outputs.version }}
+      version: ${{ steps.preview.outputs.version || format('0.0.{0}', github.run_number) }}
+      release-version: ${{ steps.preview.outputs.version }}
     steps:
-      - name: Set version
-        id: set-version
-        run: echo "version=$PACKAGE_VERSION" >> $GITHUB_OUTPUT
-        env:
-          PACKAGE_VERSION: ${{ needs.get-next-version.outputs.new-release-published == 'true' && needs.get-next-version.outputs.new-release-version || format('0.0.{0}', github.run_number) }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '^26.13.0'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Preview release from the checked-out history
+        id: preview
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: node .github/scripts/next-version.mjs
 
   tests:
     runs-on: ubuntu-latest
@@ -238,9 +239,9 @@ jobs:
 
   release:
     name: Release
-    needs: [get-next-version, sdist, linux, musllinux, windows, macos]
+    needs: [calculate-version, sdist, linux, musllinux, windows, macos]
     runs-on: ubuntu-latest
-    if: needs.get-next-version.outputs.new-release-published == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.calculate-version.outputs.release-version != ''
     permissions:
       # Use to sign the release artifacts
       id-token: write
@@ -266,7 +267,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 'lts/*'
+          node-version: '^26.13.0'
       - name: Install npm dependencies
         run: npm ci
       - name: Run semantic-release

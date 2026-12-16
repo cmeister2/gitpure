@@ -1,4 +1,10 @@
 {
+  "engines": {
+    "node": ">=26.13.0"
+  },
+  "scripts": {
+    "test": "node .github/scripts/next-version.test.mjs"
+  },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "13.0.1",
     "@semantic-release/exec": "7.1.0",
